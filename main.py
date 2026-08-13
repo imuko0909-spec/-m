@@ -15,39 +15,38 @@ from discord.ext import commands, tasks
 
 
 # ============================================================
-# 新規Bot
-# 裏2ショット ＋ 裏募集 完全統合版
+# 裏2ショット + 裏募集 専用Bot
+# VC生成 修正版 / 1ファイル完全版
 # ============================================================
 
 TOKEN = os.getenv("DISCORD_TOKEN", "").strip()
 
-# ------------------------------------------------------------
-# サーバー
-# ------------------------------------------------------------
+# ============================================================
+# ID設定
+# ============================================================
 
+# サーバー
 GUILD_ID = 1518584863454658611
 
-# 男性 / 女性ロール
+# 性別ロール
 MALE_ROLE_ID = 1518597914857963601
 FEMALE_ROLE_ID = 1518597980477984768
-
 
 # ------------------------------------------------------------
 # 裏募集
 # ------------------------------------------------------------
 
-# 募集パネルを置くチャンネル
+# 裏募集パネル設置先
 RECRUIT_PANEL_CHANNEL_ID = 1537429236854292610
 
-# 女性向け募集 投稿先
+# 女性向け募集投稿先
 FEMALE_RECRUIT_CHANNEL_ID = 1537429046915367033
 
-# 男性向け募集 投稿先
+# 男性向け募集投稿先
 MALE_RECRUIT_CHANNEL_ID = 1537428967164739586
 
 # 立候補確認先
 APPLICATION_CONFIRM_CHANNEL_ID = 1537430090470658178
-
 
 # ------------------------------------------------------------
 # 裏2ショット
@@ -56,12 +55,11 @@ APPLICATION_CONFIRM_CHANNEL_ID = 1537430090470658178
 # 裏2ショットパネル
 TWO_SHOT_PANEL_CHANNEL_ID = 1537430090470658178
 
-# 作成された個室を入れるカテゴリー
+# VC生成カテゴリー
 TWO_SHOT_CATEGORY_ID = 1537428815700303992
 
-# 待機ルーム一覧表示
+# 訪問者用待機一覧パネル
 WAITING_PANEL_CHANNEL_ID = 1537430090470658178
-
 
 # ------------------------------------------------------------
 # 管理ログ
@@ -69,17 +67,17 @@ WAITING_PANEL_CHANNEL_ID = 1537430090470658178
 
 ADMIN_LOG_CHANNEL_ID = 1524030913023967232
 
-
-# ------------------------------------------------------------
-# その他
-# ------------------------------------------------------------
+# ============================================================
+# その他設定
+# ============================================================
 
 DB_PATH = "ura_system.sqlite3"
 
-# OPENルームへ一時入室できる時間
+# OPENルームで「入室する」を押してから
+# VCへ入れる時間
 TEMP_ACCESS_SECONDS = 60
 
-# 一人が同時に作れる裏2ショット部屋
+# 1人が同時に作れるVC数
 MAX_ACTIVE_ROOMS_PER_OWNER = 1
 
 
@@ -106,7 +104,6 @@ def db_connect() -> sqlite3.Connection:
 
 
 def init_db() -> None:
-
     with db_connect() as con:
         con.executescript(
             """
@@ -164,7 +161,7 @@ def utc_now() -> str:
 
 
 # ============================================================
-# 共通DB
+# 募集DB
 # ============================================================
 
 def create_recruitment(
@@ -180,7 +177,6 @@ def create_recruitment(
 ) -> int:
 
     with db_connect() as con:
-
         cur = con.execute(
             """
             INSERT INTO recruitments (
@@ -227,10 +223,7 @@ def set_recruitment_message(
             SET message_id=?
             WHERE id=?
             """,
-            (
-                message_id,
-                recruitment_id,
-            ),
+            (message_id, recruitment_id),
         )
 
 
@@ -273,7 +266,8 @@ def get_user_recruitments(
             """
             SELECT *
             FROM recruitments
-            WHERE owner_id=? AND active=1
+            WHERE owner_id=?
+            AND active=1
             ORDER BY id DESC
             LIMIT 25
             """,
@@ -294,8 +288,7 @@ def update_recruitment(
         con.execute(
             """
             UPDATE recruitments
-            SET
-                desired_time=?,
+            SET desired_time=?,
                 deadline=?,
                 place=?,
                 content=?,
@@ -346,8 +339,8 @@ def create_application(
             SELECT id
             FROM applications
             WHERE recruitment_id=?
-              AND applicant_id=?
-              AND status='pending'
+            AND applicant_id=?
+            AND status='pending'
             LIMIT 1
             """,
             (
@@ -395,10 +388,7 @@ def set_application_message(
             SET decision_message_id=?
             WHERE id=?
             """,
-            (
-                message_id,
-                application_id,
-            ),
+            (message_id, application_id),
         )
 
 
@@ -437,7 +427,7 @@ def set_application_status(
 
 
 # ============================================================
-# 裏2ショットDB
+# VCルームDB
 # ============================================================
 
 def create_room_record(
@@ -448,7 +438,6 @@ def create_room_record(
 ) -> int:
 
     with db_connect() as con:
-
         cur = con.execute(
             """
             INSERT INTO rooms (
@@ -485,10 +474,7 @@ def set_room_channel(
             SET channel_id=?
             WHERE id=?
             """,
-            (
-                channel_id,
-                room_id,
-            ),
+            (channel_id, room_id),
         )
 
 
@@ -516,7 +502,8 @@ def get_room_by_channel(
             """
             SELECT *
             FROM rooms
-            WHERE channel_id=? AND active=1
+            WHERE channel_id=?
+            AND active=1
             """,
             (channel_id,),
         ).fetchone()
@@ -531,7 +518,8 @@ def get_owner_rooms(
             """
             SELECT *
             FROM rooms
-            WHERE owner_id=? AND active=1
+            WHERE owner_id=?
+            AND active=1
             ORDER BY id DESC
             """,
             (owner_id,),
@@ -546,8 +534,8 @@ def get_open_rooms() -> list[sqlite3.Row]:
             SELECT *
             FROM rooms
             WHERE mode='open'
-              AND active=1
-              AND channel_id != 0
+            AND active=1
+            AND channel_id != 0
             ORDER BY id DESC
             LIMIT 25
             """
@@ -559,7 +547,6 @@ def close_room_record(
 ) -> None:
 
     with db_connect() as con:
-
         con.execute(
             """
             UPDATE rooms
@@ -616,7 +603,7 @@ def parse_allowed_users(
 
 
 # ============================================================
-# 一時アクセスDB
+# 一時VC接続許可DB
 # ============================================================
 
 def save_temp_access(
@@ -631,7 +618,8 @@ def save_temp_access(
         con.execute(
             """
             DELETE FROM temp_access
-            WHERE room_id=? AND user_id=?
+            WHERE room_id=?
+            AND user_id=?
             """,
             (
                 room_id,
@@ -660,19 +648,18 @@ def save_temp_access(
 
 def get_expired_temp_access() -> list[sqlite3.Row]:
 
-    with db_connect() as con:
+    now = datetime.now(
+        timezone.utc
+    ).isoformat()
 
+    with db_connect() as con:
         return con.execute(
             """
             SELECT *
             FROM temp_access
             WHERE expires_at <= ?
             """,
-            (
-                datetime.now(
-                    timezone.utc
-                ).isoformat(),
-            ),
+            (now,),
         ).fetchall()
 
 
@@ -691,10 +678,10 @@ def delete_temp_access(
 
 
 # ============================================================
-# 共通関数
+# 共通
 # ============================================================
 
-def text_channel(
+def get_text_channel(
     guild: discord.Guild,
     channel_id: int,
 ) -> Optional[discord.TextChannel]:
@@ -768,37 +755,27 @@ def get_gender(
     member: discord.Member,
 ) -> Optional[str]:
 
-    has_male = (
+    male = (
         member.get_role(
             MALE_ROLE_ID
         )
         is not None
     )
 
-    has_female = (
+    female = (
         member.get_role(
             FEMALE_ROLE_ID
         )
         is not None
     )
 
-    if has_male and not has_female:
+    if male and not female:
         return "male"
 
-    if has_female and not has_male:
+    if female and not male:
         return "female"
 
     return None
-
-
-def opposite_role_id(
-    gender: str,
-) -> int:
-
-    if gender == "male":
-        return FEMALE_ROLE_ID
-
-    return MALE_ROLE_ID
 
 
 def gender_label(
@@ -809,6 +786,16 @@ def gender_label(
         return "男性"
 
     return "女性"
+
+
+def opposite_role_id(
+    gender: str,
+) -> int:
+
+    if gender == "male":
+        return FEMALE_ROLE_ID
+
+    return MALE_ROLE_ID
 
 
 def target_label(
@@ -851,32 +838,30 @@ def mode_label(
     return "記名"
 
 
-def clean_channel_name(
+def clean_name(
     name: str,
 ) -> str:
 
-    name = name.lower()
-
-    name = re.sub(
-        r"[^\wぁ-んァ-ヶ一-龠-]+",
+    cleaned = re.sub(
+        r"[^\wぁ-んァ-ヶ一-龠]+",
         "-",
         name,
     )
 
-    name = name.strip("-")
+    cleaned = cleaned.strip("-")
 
-    if not name:
-        name = "member"
+    if not cleaned:
+        cleaned = "member"
 
-    return name[:40]
+    return cleaned[:35]
 
 
-async def admin_log(
+async def send_admin_log(
     guild: discord.Guild,
-    message: str,
+    text: str,
 ) -> None:
 
-    channel = text_channel(
+    channel = get_text_channel(
         guild,
         ADMIN_LOG_CHANNEL_ID,
     )
@@ -886,7 +871,7 @@ async def admin_log(
 
     try:
         await channel.send(
-            message,
+            text,
             allowed_mentions=discord.AllowedMentions.none(),
         )
 
@@ -897,7 +882,7 @@ async def admin_log(
 
 
 # ============================================================
-# 募集 Embed
+# 募集Embed
 # ============================================================
 
 def build_recruitment_embed(
@@ -933,49 +918,37 @@ def build_recruitment_embed(
 
     embed.add_field(
         name="【希望日時】",
-        value=str(
-            row["desired_time"]
-        ),
+        value=str(row["desired_time"]),
         inline=False,
     )
 
     embed.add_field(
         name="【募集期限】",
-        value=str(
-            row["deadline"]
-        ),
+        value=str(row["deadline"]),
         inline=False,
     )
 
     embed.add_field(
         name="【場所】",
-        value=str(
-            row["place"]
-        ),
+        value=str(row["place"]),
         inline=False,
     )
 
     embed.add_field(
         name="【内容】",
-        value=str(
-            row["content"]
-        ),
+        value=str(row["content"]),
         inline=False,
     )
 
     embed.add_field(
         name="【お返事】",
-        value=str(
-            row["reply_method"]
-        ),
+        value=str(row["reply_method"]),
         inline=False,
     )
 
     embed.add_field(
         name="【一言】",
-        value=str(
-            row["comment"]
-        ),
+        value=str(row["comment"]),
         inline=False,
     )
 
@@ -1001,7 +974,7 @@ def build_recruitment_embed(
 
 
 # ============================================================
-# 募集作成 Modal
+# 募集作成モーダル
 # ============================================================
 
 class RecruitCreateModal(
@@ -1014,10 +987,7 @@ class RecruitCreateModal(
         mode: str,
     ):
 
-        self.target_type = (
-            target_type
-        )
-
+        self.target_type = target_type
         self.mode = mode
 
         super().__init__(
@@ -1027,56 +997,40 @@ class RecruitCreateModal(
             )
         )
 
-        self.desired_time = (
-            discord.ui.TextInput(
-                label="希望日時",
-                placeholder="例：今日 / 今から / 22時頃",
-                max_length=100,
-                required=False,
-            )
+        self.desired_time = discord.ui.TextInput(
+            label="希望日時",
+            placeholder="例：今日 / 今から / 22時頃",
+            max_length=100,
+            required=False,
         )
 
-        self.deadline = (
-            discord.ui.TextInput(
-                label="募集期限",
-                placeholder="例：消すまで / 今日中",
-                max_length=100,
-                required=False,
-            )
+        self.deadline = discord.ui.TextInput(
+            label="募集期限",
+            placeholder="例：消すまで / 今日中",
+            max_length=100,
+            required=False,
         )
 
-        self.place = (
-            discord.ui.TextInput(
-                label="場所",
-                placeholder="例：個室・DM・寝落ち等",
-                max_length=150,
-                required=False,
-            )
+        self.place = discord.ui.TextInput(
+            label="場所",
+            placeholder="例：個室・DM・寝落ち",
+            max_length=150,
+            required=False,
         )
 
-        self.content_text = (
-            discord.ui.TextInput(
-                label="内容",
-                placeholder=(
-                    "例：雑談・寝落ち・"
-                    "大人向け通話など"
-                ),
-                style=discord.TextStyle.paragraph,
-                max_length=500,
-            )
+        self.content_text = discord.ui.TextInput(
+            label="内容",
+            placeholder="例：雑談・寝落ち・エロイプ等",
+            style=discord.TextStyle.paragraph,
+            max_length=500,
         )
 
-        self.comment = (
-            discord.ui.TextInput(
-                label="一言",
-                placeholder=(
-                    "例：まずはゆっくり"
-                    "お話したいです"
-                ),
-                style=discord.TextStyle.paragraph,
-                max_length=500,
-                required=False,
-            )
+        self.comment = discord.ui.TextInput(
+            label="一言",
+            placeholder="例：まずはゆっくりお話したいです",
+            style=discord.TextStyle.paragraph,
+            max_length=500,
+            required=False,
         )
 
         self.add_item(
@@ -1122,73 +1076,41 @@ class RecruitCreateModal(
 
         owner = interaction.user
 
-        post_channel = text_channel(
+        channel = get_text_channel(
             guild,
             target_channel_id(
                 self.target_type
             ),
         )
 
-        if post_channel is None:
+        if channel is None:
 
             await interaction.followup.send(
-                "募集投稿先が見つかりません。",
+                "❌ 募集投稿先が見つかりません。",
                 ephemeral=True,
             )
-
             return
 
-        desired_time = (
+        recruitment_id = create_recruitment(
+            owner.id,
+            self.target_type,
+            self.mode,
             str(
                 self.desired_time.value
-            ).strip()
-            or "指定なし"
-        )
-
-        deadline = (
+            ).strip() or "指定なし",
             str(
                 self.deadline.value
-            ).strip()
-            or "消すまで"
-        )
-
-        place = (
+            ).strip() or "消すまで",
             str(
                 self.place.value
-            ).strip()
-            or "個室・DM等"
-        )
-
-        content_text = (
+            ).strip() or "個室・DM等",
             str(
                 self.content_text.value
-            ).strip()
-            or "雑談等"
-        )
-
-        comment = (
+            ).strip() or "雑談",
+            "立候補ボタン・DM",
             str(
                 self.comment.value
-            ).strip()
-            or "よろしくお願いします。"
-        )
-
-        reply_method = (
-            "立候補ボタン・DM"
-        )
-
-        recruitment_id = (
-            create_recruitment(
-                owner.id,
-                self.target_type,
-                self.mode,
-                desired_time,
-                deadline,
-                place,
-                content_text,
-                reply_method,
-                comment,
-            )
+            ).strip() or "よろしくお願いします。",
         )
 
         row = get_recruitment(
@@ -1201,55 +1123,33 @@ class RecruitCreateModal(
             )
         )
 
-        try:
-
-            message = (
-                await post_channel.send(
-                    content=(
-                        role.mention
-                        if role
-                        else None
-                    ),
-                    embed=(
-                        build_recruitment_embed(
-                            row,
-                            owner,
-                        )
-                    ),
-                    view=RecruitmentActionView(),
-                    allowed_mentions=(
-                        discord.AllowedMentions(
-                            roles=True,
-                            users=False,
-                            everyone=False,
-                        )
-                    ),
-                )
-            )
-
-        except discord.HTTPException:
-
-            log.exception(
-                "募集投稿失敗"
-            )
-
-            await interaction.followup.send(
-                "募集を投稿できませんでした。",
-                ephemeral=True,
-            )
-
-            return
+        message = await channel.send(
+            content=(
+                role.mention
+                if role
+                else None
+            ),
+            embed=build_recruitment_embed(
+                row,
+                owner,
+            ),
+            view=RecruitmentActionView(),
+            allowed_mentions=discord.AllowedMentions(
+                roles=True,
+                users=False,
+                everyone=False,
+            ),
+        )
 
         set_recruitment_message(
             recruitment_id,
             message.id,
         )
 
-        await admin_log(
+        await send_admin_log(
             guild,
             (
                 "📝 裏募集作成\n"
-                f"募集ID: {recruitment_id}\n"
                 f"募集主: {owner} ({owner.id})\n"
                 f"対象: {target_label(self.target_type)}\n"
                 f"形式: {mode_label(self.mode)}\n"
@@ -1267,7 +1167,7 @@ class RecruitCreateModal(
 
 
 # ============================================================
-# 募集編集 Modal
+# 募集編集モーダル
 # ============================================================
 
 class RecruitEditModal(
@@ -1287,74 +1187,60 @@ class RecruitEditModal(
             title="裏募集を編集"
         )
 
-        self.desired_time = (
-            discord.ui.TextInput(
-                label="希望日時",
-                default=str(
-                    row["desired_time"]
-                )[:100],
-                max_length=100,
-            )
+        self.desired_time = discord.ui.TextInput(
+            label="希望日時",
+            default=str(
+                row["desired_time"]
+            )[:100],
+            max_length=100,
         )
 
-        self.deadline = (
-            discord.ui.TextInput(
-                label="募集期限",
-                default=str(
-                    row["deadline"]
-                )[:100],
-                max_length=100,
-            )
+        self.deadline = discord.ui.TextInput(
+            label="募集期限",
+            default=str(
+                row["deadline"]
+            )[:100],
+            max_length=100,
         )
 
-        self.place = (
-            discord.ui.TextInput(
-                label="場所",
-                default=str(
-                    row["place"]
-                )[:150],
-                max_length=150,
-            )
+        self.place = discord.ui.TextInput(
+            label="場所",
+            default=str(
+                row["place"]
+            )[:150],
+            max_length=150,
         )
 
-        self.content_text = (
-            discord.ui.TextInput(
-                label="内容",
-                default=str(
-                    row["content"]
-                )[:500],
-                style=discord.TextStyle.paragraph,
-                max_length=500,
-            )
+        self.content_text = discord.ui.TextInput(
+            label="内容",
+            default=str(
+                row["content"]
+            )[:500],
+            style=discord.TextStyle.paragraph,
+            max_length=500,
         )
 
-        self.comment = (
-            discord.ui.TextInput(
-                label="一言",
-                default=str(
-                    row["comment"]
-                )[:500],
-                style=discord.TextStyle.paragraph,
-                max_length=500,
-            )
+        self.comment = discord.ui.TextInput(
+            label="一言",
+            default=str(
+                row["comment"]
+            )[:500],
+            style=discord.TextStyle.paragraph,
+            max_length=500,
         )
 
         self.add_item(
             self.desired_time
         )
-
         self.add_item(
             self.deadline
         )
-
         self.add_item(
             self.place
         )
-
         self.add_item(
             self.content_text
         )
-
         self.add_item(
             self.comment
         )
@@ -1384,66 +1270,47 @@ class RecruitEditModal(
         )
 
         if row is None:
-
             await interaction.followup.send(
-                "募集が見つかりません。",
+                "❌ 募集が見つかりません。",
                 ephemeral=True,
             )
-
             return
 
         member = interaction.user
 
         if (
-            member.id
-            != int(
+            member.id != int(
                 row["owner_id"]
             )
             and not is_admin(
                 member
             )
         ):
-
             await interaction.followup.send(
-                "自分の募集だけ編集できます。",
+                "❌ 自分の募集だけ編集できます。",
                 ephemeral=True,
             )
-
             return
 
         update_recruitment(
             self.recruitment_id,
-            str(
-                self.desired_time.value
-            ),
-            str(
-                self.deadline.value
-            ),
-            str(
-                self.place.value
-            ),
-            str(
-                self.content_text.value
-            ),
-            str(
-                self.comment.value
-            ),
+            str(self.desired_time.value),
+            str(self.deadline.value),
+            str(self.place.value),
+            str(self.content_text.value),
+            str(self.comment.value),
         )
 
         updated = get_recruitment(
             self.recruitment_id
         )
 
-        owner = (
-            await get_member_safe(
-                guild,
-                int(
-                    updated["owner_id"]
-                ),
-            )
+        owner = await get_member_safe(
+            guild,
+            int(updated["owner_id"]),
         )
 
-        channel = text_channel(
+        channel = get_text_channel(
             guild,
             target_channel_id(
                 str(
@@ -1455,21 +1322,16 @@ class RecruitEditModal(
         if channel:
 
             try:
-
-                msg = (
-                    await channel.fetch_message(
-                        int(
-                            updated["message_id"]
-                        )
+                message = await channel.fetch_message(
+                    int(
+                        updated["message_id"]
                     )
                 )
 
-                await msg.edit(
-                    embed=(
-                        build_recruitment_embed(
-                            updated,
-                            owner,
-                        )
+                await message.edit(
+                    embed=build_recruitment_embed(
+                        updated,
+                        owner,
                     ),
                     view=RecruitmentActionView(),
                 )
@@ -1480,15 +1342,6 @@ class RecruitEditModal(
                 discord.HTTPException,
             ):
                 pass
-
-        await admin_log(
-            guild,
-            (
-                "✏️ 裏募集編集\n"
-                f"募集ID: {self.recruitment_id}\n"
-                f"編集者: {member} ({member.id})"
-            ),
-        )
 
         await interaction.followup.send(
             "✅ 募集を編集しました。",
@@ -1513,9 +1366,7 @@ class RecruitModeView(
             timeout=120
         )
 
-        self.target_type = (
-            target_type
-        )
+        self.target_type = target_type
 
     @discord.ui.button(
         label="匿名で募集",
@@ -1559,7 +1410,6 @@ class RecruitTargetView(
 ):
 
     def __init__(self):
-
         super().__init__(
             timeout=120
         )
@@ -1627,29 +1477,19 @@ class RecruitmentSelect(
 
         for row in rows:
 
-            label = (
-                f"#{row['id']} "
-                f"{target_label(str(row['target_type']))}"
-                f" / {mode_label(str(row['mode']))}"
-            )
-
-            description = (
-                str(
-                    row["comment"]
-                )
-                .replace(
-                    "\n",
-                    " ",
-                )[:80]
-            )
-
             options.append(
                 discord.SelectOption(
-                    label=label[:100],
-                    description=(
-                        description
-                        or "募集"
-                    ),
+                    label=(
+                        f"#{row['id']} "
+                        f"{target_label(str(row['target_type']))}"
+                        f" / {mode_label(str(row['mode']))}"
+                    )[:100],
+                    description=str(
+                        row["comment"]
+                    ).replace(
+                        "\n",
+                        " ",
+                    )[:80],
                     value=str(
                         row["id"]
                     ),
@@ -1657,9 +1497,7 @@ class RecruitmentSelect(
             )
 
         super().__init__(
-            placeholder=(
-                "募集を選択してください"
-            ),
+            placeholder="募集を選択してください",
             options=options,
         )
 
@@ -1677,12 +1515,10 @@ class RecruitmentSelect(
         )
 
         if row is None:
-
             await interaction.response.send_message(
-                "募集が見つかりません。",
+                "募集がありません。",
                 ephemeral=True,
             )
-
             return
 
         if self.action == "edit":
@@ -1708,7 +1544,7 @@ class RecruitmentSelect(
             recruitment_id
         )
 
-        channel = text_channel(
+        channel = get_text_channel(
             guild,
             target_channel_id(
                 str(
@@ -1720,12 +1556,9 @@ class RecruitmentSelect(
         if channel:
 
             try:
-
-                message = (
-                    await channel.fetch_message(
-                        int(
-                            row["message_id"]
-                        )
+                message = await channel.fetch_message(
+                    int(
+                        row["message_id"]
                     )
                 )
 
@@ -1750,16 +1583,6 @@ class RecruitmentSelect(
 
             except Exception:
                 pass
-
-        await admin_log(
-            guild,
-            (
-                "🗑️ 裏募集削除\n"
-                f"募集ID: {recruitment_id}\n"
-                f"操作: {interaction.user} "
-                f"({interaction.user.id})"
-            ),
-        )
 
         await interaction.followup.send(
             "✅ 募集を削除しました。",
@@ -1790,7 +1613,7 @@ class RecruitmentSelectView(
 
 
 # ============================================================
-# 募集メインパネル
+# 裏募集メインパネル
 # ============================================================
 
 class RecruitMainPanel(
@@ -1807,7 +1630,7 @@ class RecruitMainPanel(
         label="募集作成",
         emoji="📝",
         style=discord.ButtonStyle.success,
-        custom_id="ura:recruit:create",
+        custom_id="ura_recruit_create",
     )
     async def create_recruit(
         self,
@@ -1825,7 +1648,7 @@ class RecruitMainPanel(
         label="募集編集",
         emoji="✏️",
         style=discord.ButtonStyle.primary,
-        custom_id="ura:recruit:edit",
+        custom_id="ura_recruit_edit",
     )
     async def edit_recruit(
         self,
@@ -1840,7 +1663,7 @@ class RecruitMainPanel(
         if not rows:
 
             await interaction.response.send_message(
-                "編集中の募集はありません。",
+                "編集できる募集はありません。",
                 ephemeral=True,
             )
 
@@ -1859,7 +1682,7 @@ class RecruitMainPanel(
         label="募集削除",
         emoji="🗑️",
         style=discord.ButtonStyle.danger,
-        custom_id="ura:recruit:delete",
+        custom_id="ura_recruit_delete",
     )
     async def delete_recruit(
         self,
@@ -1877,7 +1700,6 @@ class RecruitMainPanel(
                 "削除できる募集はありません。",
                 ephemeral=True,
             )
-
             return
 
         await interaction.response.send_message(
@@ -1891,7 +1713,7 @@ class RecruitMainPanel(
 
 
 # ============================================================
-# 公開募集 立候補 / 取消
+# 立候補
 # ============================================================
 
 class RecruitmentActionView(
@@ -1908,7 +1730,7 @@ class RecruitmentActionView(
         label="立候補",
         emoji="💞",
         style=discord.ButtonStyle.success,
-        custom_id="ura:recruit:apply",
+        custom_id="ura_recruit_apply",
     )
     async def apply(
         self,
@@ -1926,6 +1748,9 @@ class RecruitmentActionView(
         ):
             return
 
+        guild = interaction.guild
+        applicant = interaction.user
+
         row = get_recruitment_by_message(
             interaction.message.id
         )
@@ -1941,10 +1766,7 @@ class RecruitmentActionView(
                 "この募集は終了しています。",
                 ephemeral=True,
             )
-
             return
-
-        applicant = interaction.user
 
         if applicant.id == int(
             row["owner_id"]
@@ -1954,63 +1776,59 @@ class RecruitmentActionView(
                 "自分の募集には立候補できません。",
                 ephemeral=True,
             )
-
             return
 
-        needed_role = (
-            interaction.guild.get_role(
-                target_role_id(
-                    str(
-                        row["target_type"]
-                    )
+        role = guild.get_role(
+            target_role_id(
+                str(
+                    row["target_type"]
                 )
             )
         )
 
         if (
-            needed_role is not None
-            and needed_role
-            not in applicant.roles
+            role
+            and role not in applicant.roles
         ):
 
             await interaction.response.send_message(
                 (
-                    "この募集は "
-                    f"{needed_role.mention} "
-                    "向けです。"
+                    f"この募集は"
+                    f"{role.mention}向けです。"
                 ),
                 ephemeral=True,
             )
-
             return
 
-        application_id = (
-            create_application(
-                int(
-                    row["id"]
-                ),
-                interaction.message.id,
-                int(
-                    row["owner_id"]
-                ),
-                applicant.id,
-            )
+        application_id = create_application(
+            int(
+                row["id"]
+            ),
+            interaction.message.id,
+            int(
+                row["owner_id"]
+            ),
+            applicant.id,
         )
 
         if application_id is None:
 
             await interaction.response.send_message(
-                "すでに立候補しています。",
+                "すでに立候補済みです。",
                 ephemeral=True,
             )
-
             return
 
-        confirm_channel = (
-            text_channel(
-                interaction.guild,
-                APPLICATION_CONFIRM_CHANNEL_ID,
-            )
+        owner = await get_member_safe(
+            guild,
+            int(
+                row["owner_id"]
+            ),
+        )
+
+        confirm_channel = get_text_channel(
+            guild,
+            APPLICATION_CONFIRM_CHANNEL_ID,
         )
 
         if confirm_channel is None:
@@ -2019,22 +1837,10 @@ class RecruitmentActionView(
                 "立候補確認先が見つかりません。",
                 ephemeral=True,
             )
-
             return
-
-        owner = await get_member_safe(
-            interaction.guild,
-            int(
-                row["owner_id"]
-            ),
-        )
 
         embed = discord.Embed(
             title="💞 裏募集への立候補",
-            description=(
-                f"{applicant.mention} さんから"
-                "立候補が届きました。"
-            ),
             color=discord.Color.pink(),
         )
 
@@ -2049,7 +1855,7 @@ class RecruitmentActionView(
         )
 
         embed.add_field(
-            name="応募者",
+            name="立候補者",
             value=(
                 f"{applicant.mention}\n"
                 f"`{applicant.id}`"
@@ -2058,7 +1864,7 @@ class RecruitmentActionView(
         )
 
         embed.add_field(
-            name="元募集",
+            name="元の募集",
             value=interaction.message.jump_url,
             inline=False,
         )
@@ -2067,28 +1873,24 @@ class RecruitmentActionView(
             url=applicant.display_avatar.url
         )
 
-        decision_message = (
-            await confirm_channel.send(
-                content=(
-                    owner.mention
-                    if owner
-                    else f"<@{row['owner_id']}>"
-                ),
-                embed=embed,
-                view=ApplicationDecisionView(),
-                allowed_mentions=(
-                    discord.AllowedMentions(
-                        users=True,
-                        roles=False,
-                        everyone=False,
-                    )
-                ),
-            )
+        msg = await confirm_channel.send(
+            content=(
+                owner.mention
+                if owner
+                else f"<@{row['owner_id']}>"
+            ),
+            embed=embed,
+            view=ApplicationDecisionView(),
+            allowed_mentions=discord.AllowedMentions(
+                users=True,
+                roles=False,
+                everyone=False,
+            ),
         )
 
         set_application_message(
             application_id,
-            decision_message.id,
+            msg.id,
         )
 
         await interaction.response.send_message(
@@ -2103,7 +1905,7 @@ class RecruitmentActionView(
         label="取消",
         emoji="🗑️",
         style=discord.ButtonStyle.danger,
-        custom_id="ura:recruit:cancel",
+        custom_id="ura_recruit_cancel",
     )
     async def cancel(
         self,
@@ -2128,15 +1930,13 @@ class RecruitmentActionView(
         if row is None:
             return
 
-        member = interaction.user
-
         if (
-            member.id
+            interaction.user.id
             != int(
                 row["owner_id"]
             )
             and not is_admin(
-                member
+                interaction.user
             )
         ):
 
@@ -2144,7 +1944,6 @@ class RecruitmentActionView(
                 "募集主のみ取消できます。",
                 ephemeral=True,
             )
-
             return
 
         close_recruitment(
@@ -2159,9 +1958,7 @@ class RecruitmentActionView(
             else discord.Embed()
         )
 
-        embed.color = (
-            discord.Color.dark_grey()
-        )
+        embed.color = discord.Color.dark_grey()
 
         embed.set_footer(
             text="この募集は終了しました"
@@ -2182,7 +1979,6 @@ class ApplicationDecisionView(
 ):
 
     def __init__(self):
-
         super().__init__(
             timeout=None
         )
@@ -2191,7 +1987,7 @@ class ApplicationDecisionView(
         label="承認",
         emoji="✅",
         style=discord.ButtonStyle.success,
-        custom_id="ura:application:approve",
+        custom_id="ura_application_approve",
     )
     async def approve(
         self,
@@ -2216,10 +2012,9 @@ class ApplicationDecisionView(
         if row is None:
 
             await interaction.response.send_message(
-                "データが見つかりません。",
+                "立候補データがありません。",
                 ephemeral=True,
             )
-
             return
 
         if str(
@@ -2230,7 +2025,6 @@ class ApplicationDecisionView(
                 "すでに処理済みです。",
                 ephemeral=True,
             )
-
             return
 
         if (
@@ -2247,18 +2041,13 @@ class ApplicationDecisionView(
                 "募集主のみ操作できます。",
                 ephemeral=True,
             )
-
             return
 
-        await interaction.response.defer(
-            ephemeral=True
-        )
-
-        owner = await get_member_safe(
-            interaction.guild,
+        set_application_status(
             int(
-                row["owner_id"]
+                row["id"]
             ),
+            "approved",
         )
 
         applicant = await get_member_safe(
@@ -2268,61 +2057,31 @@ class ApplicationDecisionView(
             ),
         )
 
-        set_application_status(
+        owner = await get_member_safe(
+            interaction.guild,
             int(
-                row["id"]
+                row["owner_id"]
             ),
-            "approved",
         )
 
         if applicant:
 
             try:
-
-                owner_text = (
-                    str(owner)
-                    if owner
-                    else "募集主"
-                )
-
                 await applicant.send(
                     (
                         f"✅ **{interaction.guild.name}**\n"
                         "裏募集への立候補が"
                         "承認されました！\n\n"
-                        f"募集主：{owner_text}"
+                        f"募集主："
+                        f"{owner if owner else row['owner_id']}"
                     )
                 )
-
             except discord.HTTPException:
                 pass
 
-        if owner and applicant:
+        embed = interaction.message.embeds[0]
 
-            try:
-
-                await owner.send(
-                    (
-                        "✅ 立候補を承認しました。\n\n"
-                        f"応募者：{applicant}\n"
-                        f"ユーザーID：{applicant.id}\n\n"
-                        "必要に応じてDMや個室で"
-                        "連絡してください。"
-                    )
-                )
-
-            except discord.HTTPException:
-                pass
-
-        embed = (
-            interaction.message.embeds[0]
-            if interaction.message.embeds
-            else discord.Embed()
-        )
-
-        embed.color = (
-            discord.Color.green()
-        )
+        embed.color = discord.Color.green()
 
         embed.add_field(
             name="結果",
@@ -2330,30 +2089,16 @@ class ApplicationDecisionView(
             inline=False,
         )
 
-        await interaction.message.edit(
+        await interaction.response.edit_message(
             embed=embed,
             view=None,
-        )
-
-        await admin_log(
-            interaction.guild,
-            (
-                "✅ 立候補承認\n"
-                f"募集主: {row['owner_id']}\n"
-                f"応募者: {row['applicant_id']}"
-            ),
-        )
-
-        await interaction.followup.send(
-            "✅ 承認しました。",
-            ephemeral=True,
         )
 
     @discord.ui.button(
         label="お断り",
         emoji="❌",
         style=discord.ButtonStyle.danger,
-        custom_id="ura:application:reject",
+        custom_id="ura_application_reject",
     )
     async def reject(
         self,
@@ -2376,12 +2121,6 @@ class ApplicationDecisionView(
         )
 
         if row is None:
-
-            await interaction.response.send_message(
-                "データが見つかりません。",
-                ephemeral=True,
-            )
-
             return
 
         if str(
@@ -2392,7 +2131,6 @@ class ApplicationDecisionView(
                 "すでに処理済みです。",
                 ephemeral=True,
             )
-
             return
 
         if (
@@ -2404,16 +2142,17 @@ class ApplicationDecisionView(
                 interaction.user
             )
         ):
-
             await interaction.response.send_message(
                 "募集主のみ操作できます。",
                 ephemeral=True,
             )
-
             return
 
-        await interaction.response.defer(
-            ephemeral=True
+        set_application_status(
+            int(
+                row["id"]
+            ),
+            "rejected",
         )
 
         applicant = await get_member_safe(
@@ -2423,37 +2162,22 @@ class ApplicationDecisionView(
             ),
         )
 
-        set_application_status(
-            int(
-                row["id"]
-            ),
-            "rejected",
-        )
-
         if applicant:
 
             try:
-
                 await applicant.send(
                     (
                         f"**{interaction.guild.name}**\n"
-                        "今回の裏募集への立候補は"
+                        "今回の立候補は"
                         "見送られました。"
                     )
                 )
-
             except discord.HTTPException:
                 pass
 
-        embed = (
-            interaction.message.embeds[0]
-            if interaction.message.embeds
-            else discord.Embed()
-        )
+        embed = interaction.message.embeds[0]
 
-        embed.color = (
-            discord.Color.red()
-        )
+        embed.color = discord.Color.red()
 
         embed.add_field(
             name="結果",
@@ -2461,29 +2185,23 @@ class ApplicationDecisionView(
             inline=False,
         )
 
-        await interaction.message.edit(
+        await interaction.response.edit_message(
             embed=embed,
             view=None,
         )
 
-        await interaction.followup.send(
-            "❌ お断りしました。",
-            ephemeral=True,
-        )
-
 
 # ============================================================
-# 裏2ショット
-# 部屋作成
+# VC生成本体
 # ============================================================
 
-async def create_two_shot_room(
+async def create_voice_room(
     guild: discord.Guild,
     owner: discord.Member,
     mode: str,
-    selected_users: list[discord.Member],
+    selected_members: list[discord.Member],
 ) -> tuple[
-    Optional[discord.TextChannel],
+    Optional[discord.VoiceChannel],
     Optional[str],
 ]:
 
@@ -2496,27 +2214,25 @@ async def create_two_shot_room(
         return (
             None,
             (
-                "男性または女性ロールの"
+                "❌ 男性または女性ロールの"
                 "どちらか1つが必要です。"
             ),
         )
 
-    existing = get_owner_rooms(
+    rooms = get_owner_rooms(
         owner.id
     )
 
     if (
-        len(existing)
+        len(rooms)
         >= MAX_ACTIVE_ROOMS_PER_OWNER
     ):
 
         return (
             None,
             (
-                "すでに裏2ショット部屋を"
-                "持っています。\n"
-                "先に「ルーム削除」を"
-                "押してください。"
+                "❌ すでにルームを作成しています。\n"
+                "先に「ルーム削除」をしてください。"
             ),
         )
 
@@ -2528,38 +2244,52 @@ async def create_two_shot_room(
 
         return (
             None,
-            "個室カテゴリーが見つかりません。",
+            "❌ VCカテゴリーが見つかりません。",
         )
 
-    allowed_users = [
-        x.id
-        for x in selected_users
-        if x.id != owner.id
+    allowed_ids = [
+        member.id
+        for member in selected_members
+        if member.id != owner.id
     ]
 
     room_id = create_room_record(
         owner.id,
         mode,
         gender,
-        allowed_users,
+        allowed_ids,
     )
 
-    default_role = (
+    # --------------------------------------------------------
+    # 権限
+    # --------------------------------------------------------
+
+    overwrites: dict[
+        discord.abc.Snowflake,
+        discord.PermissionOverwrite
+    ] = {}
+
+    # @everyone
+    overwrites[
         guild.default_role
+    ] = discord.PermissionOverwrite(
+        view_channel=False,
+        connect=False,
     )
 
-    bot_member = guild.me
+    # 部屋主
+    overwrites[
+        owner
+    ] = discord.PermissionOverwrite(
+        view_channel=True,
+        connect=True,
+        speak=True,
+        stream=True,
+        use_voice_activation=True,
+    )
 
-    overwrites = {
-        default_role: discord.PermissionOverwrite(
-            view_channel=False,
-        ),
-        owner: discord.PermissionOverwrite(
-            view_channel=True,
-            send_messages=True,
-            read_message_history=True,
-        ),
-    }
+    # Bot
+    bot_member = guild.me
 
     if bot_member:
 
@@ -2567,71 +2297,85 @@ async def create_two_shot_room(
             bot_member
         ] = discord.PermissionOverwrite(
             view_channel=True,
-            send_messages=True,
+            connect=True,
+            speak=True,
             manage_channels=True,
-            manage_messages=True,
-            read_message_history=True,
+            move_members=True,
         )
+
+    # --------------------------------------------------------
+    # OPEN
+    # 異性側には見える
+    # ただし接続は訪問者パネルを押すまで不可
+    # --------------------------------------------------------
 
     if mode == "open":
 
-        opposite_role = guild.get_role(
+        other_role = guild.get_role(
             opposite_role_id(
                 gender
             )
         )
 
-        if opposite_role:
+        if other_role:
 
             overwrites[
-                opposite_role
+                other_role
             ] = discord.PermissionOverwrite(
                 view_channel=True,
-                send_messages=False,
-                read_message_history=True,
+                connect=False,
             )
+
+    # --------------------------------------------------------
+    # CLOSE / MULTI
+    # 指定ユーザーのみ
+    # --------------------------------------------------------
 
     else:
 
-        for member in selected_users:
+        for member in selected_members:
 
             overwrites[
                 member
             ] = discord.PermissionOverwrite(
                 view_channel=True,
-                send_messages=True,
-                read_message_history=True,
+                connect=True,
+                speak=True,
+                stream=True,
+                use_voice_activation=True,
             )
 
-    owner_name = clean_channel_name(
+    owner_name = clean_name(
         owner.display_name
     )
 
     if mode == "open":
-        prefix = "open"
-    elif mode == "close":
-        prefix = "close"
-    else:
-        prefix = "multi"
 
-    channel_name = (
-        f"{prefix}-{owner_name}-{room_id}"
-    )
+        room_name = (
+            f"💚｜OPEN｜{owner_name}"
+        )
+
+    elif mode == "close":
+
+        room_name = (
+            f"❤️｜CLOSE｜{owner_name}"
+        )
+
+    else:
+
+        room_name = (
+            f"💙｜複数待機｜{owner_name}"
+        )
 
     try:
 
-        channel = (
-            await guild.create_text_channel(
-                channel_name,
-                category=category,
-                overwrites=overwrites,
-                topic=(
-                    "裏2ショットルーム "
-                    f"| owner={owner.id} "
-                    f"| room={room_id}"
-                ),
-                reason="裏2ショットBot",
-            )
+        channel = await guild.create_voice_channel(
+            name=room_name,
+            category=category,
+            overwrites=overwrites,
+            reason=(
+                f"裏2ショットBot room={room_id}"
+            ),
         )
 
     except discord.HTTPException:
@@ -2642,7 +2386,7 @@ async def create_two_shot_room(
 
         return (
             None,
-            "部屋を作成できませんでした。",
+            "❌ VCを作成できませんでした。",
         )
 
     set_room_channel(
@@ -2650,64 +2394,13 @@ async def create_two_shot_room(
         channel.id,
     )
 
-    if mode == "open":
-
-        description = (
-            "💚 **OPENルーム**\n\n"
-            "この部屋は募集主と異性側から"
-            "見ることができます。\n"
-            "参加したい方は"
-            "裏2ショットパネルの"
-            "「待機ルーム一覧」から"
-            "申請してください。\n\n"
-            f"申請後 **{TEMP_ACCESS_SECONDS}秒間** "
-            "入室できます。"
-        )
-
-    elif mode == "close":
-
-        description = (
-            "❤️ **CLOSEルーム**\n\n"
-            "募集主と指定された相手だけが"
-            "見られる完全個室です。"
-        )
-
-    else:
-
-        description = (
-            "💙 **複数待機ルーム**\n\n"
-            "募集主と選択された複数ユーザーが"
-            "利用できる部屋です。"
-        )
-
-    embed = discord.Embed(
-        title="裏2ショットルーム",
-        description=description,
-        color=discord.Color.from_rgb(
-            190,
-            100,
-            210,
-        ),
-    )
-
-    embed.add_field(
-        name="部屋主",
-        value=owner.mention,
-        inline=False,
-    )
-
-    await channel.send(
-        content=owner.mention,
-        embed=embed,
-    )
-
-    await admin_log(
+    await send_admin_log(
         guild,
         (
-            "🚪 裏2ショット部屋作成\n"
+            "🎙️ 裏2ショットVC作成\n"
             f"部屋主: {owner} ({owner.id})\n"
             f"モード: {mode}\n"
-            f"部屋: {channel.mention}"
+            f"VC: {channel.name} ({channel.id})"
         ),
     )
 
@@ -2718,7 +2411,7 @@ async def create_two_shot_room(
 
 
 # ============================================================
-# CLOSE / 複数 ユーザー選択
+# CLOSE / 複数待機 ユーザー選択
 # ============================================================
 
 class CreateRoomUserSelect(
@@ -2743,7 +2436,7 @@ class CreateRoomUserSelect(
         else:
 
             placeholder = (
-                "待機するユーザーを選択"
+                "複数待機に入れる相手を選択"
             )
 
             max_values = 10
@@ -2773,34 +2466,25 @@ class CreateRoomUserSelect(
         ):
             return
 
-        selected_members = []
+        selected_members: list[
+            discord.Member
+        ] = []
 
-        for user in self.values:
+        for value in self.values:
 
             if isinstance(
-                user,
+                value,
                 discord.Member,
             ):
                 selected_members.append(
-                    user
+                    value
                 )
 
-        if not selected_members:
-
-            await interaction.followup.send(
-                "ユーザーを選択できませんでした。",
-                ephemeral=True,
-            )
-
-            return
-
-        channel, error = (
-            await create_two_shot_room(
-                interaction.guild,
-                interaction.user,
-                self.mode,
-                selected_members,
-            )
+        channel, error = await create_voice_room(
+            interaction.guild,
+            interaction.user,
+            self.mode,
+            selected_members,
         )
 
         if error:
@@ -2809,13 +2493,12 @@ class CreateRoomUserSelect(
                 error,
                 ephemeral=True,
             )
-
             return
 
         await interaction.followup.send(
             (
-                "✅ 部屋を作成しました！\n"
-                f"{channel.mention}"
+                "✅ VCを作成しました！\n"
+                f"**{channel.name}**"
             ),
             ephemeral=True,
         )
@@ -2842,7 +2525,7 @@ class CreateRoomUserView(
 
 
 # ============================================================
-# OPEN待機ルーム一覧
+# OPENルーム一覧
 # ============================================================
 
 class OpenRoomSelect(
@@ -2855,8 +2538,6 @@ class OpenRoomSelect(
         rows: list[sqlite3.Row],
     ):
 
-        self.guild = guild
-
         options = []
 
         for row in rows:
@@ -2867,34 +2548,36 @@ class OpenRoomSelect(
                 )
             )
 
-            owner_name = (
-                owner.display_name
-                if owner
-                else f"ID {row['owner_id']}"
-            )
+            if owner:
+                owner_name = (
+                    owner.display_name
+                )
+            else:
+                owner_name = (
+                    f"ID {row['owner_id']}"
+                )
 
             owner_gender = str(
                 row["owner_gender"]
             )
 
-            emoji = (
-                "🔵"
-                if owner_gender == "male"
-                else "🔴"
-            )
-
-            gender_text = gender_label(
-                owner_gender
-            )
+            if owner_gender == "male":
+                emoji = "🔵"
+                description = (
+                    "男性待機ルーム"
+                )
+            else:
+                emoji = "🔴"
+                description = (
+                    "女性待機ルーム"
+                )
 
             options.append(
                 discord.SelectOption(
                     label=(
                         f"{emoji} {owner_name}"
                     )[:100],
-                    description=(
-                        f"{gender_text}待機ルーム"
-                    ),
+                    description=description,
                     value=str(
                         row["id"]
                     ),
@@ -2902,9 +2585,7 @@ class OpenRoomSelect(
             )
 
         super().__init__(
-            placeholder=(
-                "入室したいルームを選択"
-            ),
+            placeholder="入室するVCを選択",
             min_values=1,
             max_values=1,
             options=options,
@@ -2924,6 +2605,9 @@ class OpenRoomSelect(
         ):
             return
 
+        guild = interaction.guild
+        visitor = interaction.user
+
         room_id = int(
             self.values[0]
         )
@@ -2939,28 +2623,23 @@ class OpenRoomSelect(
             )
             or str(
                 row["mode"]
-            )
-            != "open"
+            ) != "open"
         ):
 
             await interaction.response.send_message(
-                "このルームは利用できません。",
+                "❌ このVCは利用できません。",
                 ephemeral=True,
             )
-
             return
-
-        visitor = interaction.user
 
         if visitor.id == int(
             row["owner_id"]
         ):
 
             await interaction.response.send_message(
-                "自分の部屋です。",
+                "これは自分のVCです🤣",
                 ephemeral=True,
             )
-
             return
 
         visitor_gender = get_gender(
@@ -2970,32 +2649,25 @@ class OpenRoomSelect(
         if visitor_gender is None:
 
             await interaction.response.send_message(
-                (
-                    "男性または女性ロールが"
-                    "必要です。"
-                ),
+                "男性または女性ロールが必要です。",
                 ephemeral=True,
             )
-
             return
 
         owner_gender = str(
             row["owner_gender"]
         )
 
+        # OPENは異性のみ
         if visitor_gender == owner_gender:
 
             await interaction.response.send_message(
-                (
-                    "OPENルームは"
-                    "異性側のみ申請できます。"
-                ),
+                "❌ OPENルームは異性のみ入室できます。",
                 ephemeral=True,
             )
-
             return
 
-        channel = interaction.guild.get_channel(
+        channel = guild.get_channel(
             int(
                 row["channel_id"]
             )
@@ -3003,7 +2675,7 @@ class OpenRoomSelect(
 
         if not isinstance(
             channel,
-            discord.TextChannel,
+            discord.VoiceChannel,
         ):
 
             close_room_record(
@@ -3011,29 +2683,26 @@ class OpenRoomSelect(
             )
 
             await interaction.response.send_message(
-                "部屋が見つかりません。",
+                "❌ VCが見つかりません。",
                 ephemeral=True,
             )
-
             return
 
+        # 60秒だけ接続権限を付与
         try:
 
             await channel.set_permissions(
                 visitor,
-                view_channel=True,
-                send_messages=True,
-                read_message_history=True,
-                reason="OPENルーム一時入室",
+                connect=True,
+                reason="OPEN裏2ショット入室申請",
             )
 
         except discord.HTTPException:
 
             await interaction.response.send_message(
-                "入室権限を付与できませんでした。",
+                "❌ 入室権限を付けられませんでした。",
                 ephemeral=True,
             )
-
             return
 
         expires = (
@@ -3054,16 +2723,18 @@ class OpenRoomSelect(
 
         await interaction.response.send_message(
             (
-                "✅ 入室可能になりました！\n"
-                f"{channel.mention}\n\n"
-                f"⚠️ 入室可能時間は "
-                f"**{TEMP_ACCESS_SECONDS}秒間**です。"
+                "✅ 入室許可を出しました！\n\n"
+                f"🎙️ **{channel.name}**\n"
+                f"⚠️ **{TEMP_ACCESS_SECONDS}秒以内**に"
+                "VCへ入ってください。\n\n"
+                "時間を過ぎた場合は"
+                "もう一度ボタンを押してください。"
             ),
             ephemeral=True,
         )
 
         owner = await get_member_safe(
-            interaction.guild,
+            guild,
             int(
                 row["owner_id"]
             ),
@@ -3072,18 +2743,26 @@ class OpenRoomSelect(
         if owner:
 
             try:
-
                 await owner.send(
                     (
                         "💌 OPENルームに"
                         "入室申請がありました。\n\n"
                         f"申請者：{visitor}\n"
-                        f"部屋：#{channel.name}"
+                        f"VC：{channel.name}"
                     )
                 )
-
             except discord.HTTPException:
                 pass
+
+        await send_admin_log(
+            guild,
+            (
+                "🚪 OPEN入室申請\n"
+                f"部屋主: {row['owner_id']}\n"
+                f"申請者: {visitor} ({visitor.id})\n"
+                f"VC: {channel.name}"
+            ),
+        )
 
 
 class OpenRoomListView(
@@ -3109,7 +2788,7 @@ class OpenRoomListView(
 
 
 # ============================================================
-# 部屋削除
+# ルーム削除
 # ============================================================
 
 class DeleteRoomSelect(
@@ -3125,14 +2804,11 @@ class DeleteRoomSelect(
 
         for row in rows:
 
-            mode = str(
-                row["mode"]
-            ).upper()
-
             options.append(
                 discord.SelectOption(
                     label=(
-                        f"#{row['id']} {mode}"
+                        f"#{row['id']} "
+                        f"{str(row['mode']).upper()}"
                     ),
                     value=str(
                         row["id"]
@@ -3141,7 +2817,7 @@ class DeleteRoomSelect(
             )
 
         super().__init__(
-            placeholder="削除する部屋を選択",
+            placeholder="削除するVCを選択",
             options=options,
         )
 
@@ -3154,7 +2830,13 @@ class DeleteRoomSelect(
             ephemeral=True
         )
 
-        if interaction.guild is None:
+        if (
+            interaction.guild is None
+            or not isinstance(
+                interaction.user,
+                discord.Member,
+            )
+        ):
             return
 
         room_id = int(
@@ -3166,6 +2848,26 @@ class DeleteRoomSelect(
         )
 
         if row is None:
+
+            await interaction.followup.send(
+                "VCが見つかりません。",
+                ephemeral=True,
+            )
+            return
+
+        if (
+            interaction.user.id
+            != int(
+                row["owner_id"]
+            )
+            and not is_admin(
+                interaction.user
+            )
+        ):
+            await interaction.followup.send(
+                "自分のVCだけ削除できます。",
+                ephemeral=True,
+            )
             return
 
         channel = interaction.guild.get_channel(
@@ -3180,20 +2882,18 @@ class DeleteRoomSelect(
 
         if isinstance(
             channel,
-            discord.TextChannel,
+            discord.VoiceChannel,
         ):
 
             try:
-
                 await channel.delete(
-                    reason="裏2ショット部屋削除"
+                    reason="裏2ショットVC削除"
                 )
-
             except discord.HTTPException:
                 pass
 
         await interaction.followup.send(
-            "✅ 部屋を削除しました。",
+            "✅ VCを削除しました。",
             ephemeral=True,
         )
 
@@ -3219,7 +2919,7 @@ class DeleteRoomView(
 
 
 # ============================================================
-# リスト変更
+# 許可リスト変更
 # ============================================================
 
 class ChangeUserSelect(
@@ -3231,14 +2931,10 @@ class ChangeUserSelect(
         room_id: int,
     ):
 
-        self.room_id = (
-            room_id
-        )
+        self.room_id = room_id
 
         super().__init__(
-            placeholder=(
-                "新しい許可ユーザーを選択"
-            ),
+            placeholder="新しい許可ユーザーを選択",
             min_values=1,
             max_values=10,
         )
@@ -3268,6 +2964,19 @@ class ChangeUserSelect(
         if row is None:
             return
 
+        if str(
+            row["mode"]
+        ) == "open":
+
+            await interaction.followup.send(
+                (
+                    "OPENルームは異性向けのため、"
+                    "固定リスト変更は使用しません。"
+                ),
+                ephemeral=True,
+            )
+            return
+
         if (
             interaction.user.id
             != int(
@@ -3287,71 +2996,67 @@ class ChangeUserSelect(
 
         if not isinstance(
             channel,
-            discord.TextChannel,
+            discord.VoiceChannel,
         ):
 
             await interaction.followup.send(
-                "部屋が見つかりません。",
+                "VCが見つかりません。",
                 ephemeral=True,
             )
-
             return
 
-        old_users = parse_allowed_users(
+        old_ids = parse_allowed_users(
             row
         )
 
         new_members = [
-            x
-            for x in self.values
+            item
+            for item in self.values
             if isinstance(
-                x,
+                item,
                 discord.Member,
             )
-            and x.id
+            and item.id
             != interaction.user.id
         ]
 
         new_ids = [
-            x.id
-            for x in new_members
+            member.id
+            for member in new_members
         ]
 
-        # 古い権限を削除
-        for user_id in old_users:
+        # 古い権限削除
+        for user_id in old_ids:
+
+            if user_id in new_ids:
+                continue
 
             member = interaction.guild.get_member(
                 user_id
             )
 
-            if (
-                member
-                and user_id
-                not in new_ids
-            ):
+            if member:
 
                 try:
-
                     await channel.set_permissions(
                         member,
                         overwrite=None,
                     )
-
                 except discord.HTTPException:
                     pass
 
-        # 新しい権限
+        # 新しい権限追加
         for member in new_members:
 
             try:
-
                 await channel.set_permissions(
                     member,
                     view_channel=True,
-                    send_messages=True,
-                    read_message_history=True,
+                    connect=True,
+                    speak=True,
+                    stream=True,
+                    use_voice_activation=True,
                 )
-
             except discord.HTTPException:
                 pass
 
@@ -3361,7 +3066,7 @@ class ChangeUserSelect(
         )
 
         await interaction.followup.send(
-            "✅ リストを変更しました。",
+            "✅ 許可リストを変更しました。",
             ephemeral=True,
         )
 
@@ -3412,9 +3117,7 @@ class ChangeRoomSelect(
             )
 
         super().__init__(
-            placeholder=(
-                "変更する部屋を選択"
-            ),
+            placeholder="変更するVCを選択",
             options=options,
         )
 
@@ -3428,10 +3131,7 @@ class ChangeRoomSelect(
         )
 
         await interaction.response.send_message(
-            (
-                "新しい許可ユーザーを"
-                "選択してください。"
-            ),
+            "新しい許可ユーザーを選択してください。",
             view=ChangeUserView(
                 room_id
             ),
@@ -3460,7 +3160,7 @@ class ChangeRoomView(
 
 
 # ============================================================
-# 裏2ショットメインパネル
+# 裏2ショット メインパネル
 # ============================================================
 
 class TwoShotMainPanel(
@@ -3477,7 +3177,7 @@ class TwoShotMainPanel(
         label="OPEN",
         emoji="💚",
         style=discord.ButtonStyle.success,
-        custom_id="ura:room:open",
+        custom_id="ura_room_open",
         row=0,
     )
     async def open_room(
@@ -3500,13 +3200,11 @@ class TwoShotMainPanel(
         ):
             return
 
-        channel, error = (
-            await create_two_shot_room(
-                interaction.guild,
-                interaction.user,
-                "open",
-                [],
-            )
+        channel, error = await create_voice_room(
+            interaction.guild,
+            interaction.user,
+            "open",
+            [],
         )
 
         if error:
@@ -3515,13 +3213,15 @@ class TwoShotMainPanel(
                 error,
                 ephemeral=True,
             )
-
             return
 
         await interaction.followup.send(
             (
-                "✅ OPENルームを作りました！\n"
-                f"{channel.mention}"
+                "✅ OPENルームを作成しました！\n\n"
+                f"🎙️ **{channel.name}**\n\n"
+                "異性側からはVCが見えますが、"
+                "訪問者パネルから申請するまで"
+                "接続できません。"
             ),
             ephemeral=True,
         )
@@ -3530,7 +3230,7 @@ class TwoShotMainPanel(
         label="CLOSE",
         emoji="❤️",
         style=discord.ButtonStyle.danger,
-        custom_id="ura:room:close",
+        custom_id="ura_room_close",
         row=0,
     )
     async def close_room(
@@ -3540,10 +3240,7 @@ class TwoShotMainPanel(
     ):
 
         await interaction.response.send_message(
-            (
-                "CLOSEルームへ招待する"
-                "ユーザーを選択してください。"
-            ),
+            "CLOSEルームに招待する相手を選択してください。",
             view=CreateRoomUserView(
                 "close"
             ),
@@ -3554,7 +3251,7 @@ class TwoShotMainPanel(
         label="複数待機",
         emoji="💙",
         style=discord.ButtonStyle.primary,
-        custom_id="ura:room:multi",
+        custom_id="ura_room_multi",
         row=0,
     )
     async def multi_room(
@@ -3564,10 +3261,7 @@ class TwoShotMainPanel(
     ):
 
         await interaction.response.send_message(
-            (
-                "複数待機に追加する"
-                "ユーザーを選択してください。"
-            ),
+            "複数待機に入れるユーザーを選択してください。",
             view=CreateRoomUserView(
                 "multi"
             ),
@@ -3578,7 +3272,7 @@ class TwoShotMainPanel(
         label="ルーム削除",
         emoji="🗑️",
         style=discord.ButtonStyle.secondary,
-        custom_id="ura:room:delete",
+        custom_id="ura_room_delete",
         row=1,
     )
     async def delete_room(
@@ -3594,14 +3288,13 @@ class TwoShotMainPanel(
         if not rows:
 
             await interaction.response.send_message(
-                "作成中の部屋はありません。",
+                "作成中のVCはありません。",
                 ephemeral=True,
             )
-
             return
 
         await interaction.response.send_message(
-            "削除する部屋を選択してください。",
+            "削除するVCを選択してください。",
             view=DeleteRoomView(
                 rows
             ),
@@ -3612,7 +3305,7 @@ class TwoShotMainPanel(
         label="リスト確認",
         emoji="📋",
         style=discord.ButtonStyle.secondary,
-        custom_id="ura:room:list",
+        custom_id="ura_room_list",
         row=1,
     )
     async def list_room(
@@ -3631,13 +3324,12 @@ class TwoShotMainPanel(
         if not rows:
 
             await interaction.response.send_message(
-                "作成中の部屋はありません。",
+                "作成中のVCはありません。",
                 ephemeral=True,
             )
-
             return
 
-        texts = []
+        result = []
 
         for row in rows:
 
@@ -3645,43 +3337,41 @@ class TwoShotMainPanel(
                 row
             )
 
-            mentions = []
+            names = []
 
             for user_id in allowed:
 
-                member = (
-                    interaction.guild.get_member(
-                        user_id
-                    )
+                member = interaction.guild.get_member(
+                    user_id
                 )
 
                 if member:
-                    mentions.append(
+                    names.append(
                         member.mention
                     )
                 else:
-                    mentions.append(
+                    names.append(
                         f"`{user_id}`"
                     )
 
-            if not mentions:
-                user_text = "なし"
-            else:
-                user_text = "\n".join(
-                    mentions
-                )
+            if not names:
+                names = [
+                    "固定許可ユーザーなし"
+                ]
 
-            texts.append(
+            result.append(
                 (
                     f"**#{row['id']} "
                     f"{str(row['mode']).upper()}**\n"
-                    f"{user_text}"
+                    + "\n".join(
+                        names
+                    )
                 )
             )
 
         await interaction.response.send_message(
             "\n\n".join(
-                texts
+                result
             ),
             ephemeral=True,
         )
@@ -3690,7 +3380,7 @@ class TwoShotMainPanel(
         label="リスト変更",
         emoji="✏️",
         style=discord.ButtonStyle.secondary,
-        custom_id="ura:room:change",
+        custom_id="ura_room_change",
         row=1,
     )
     async def change_room(
@@ -3703,19 +3393,31 @@ class TwoShotMainPanel(
             interaction.user.id
         )
 
-        if not rows:
+        # OPENを除外
+        changeable = [
+            row
+            for row in rows
+            if str(
+                row["mode"]
+            )
+            != "open"
+        ]
+
+        if not changeable:
 
             await interaction.response.send_message(
-                "作成中の部屋はありません。",
+                (
+                    "変更できるCLOSE・"
+                    "複数待機ルームがありません。"
+                ),
                 ephemeral=True,
             )
-
             return
 
         await interaction.response.send_message(
-            "変更する部屋を選択してください。",
+            "変更するVCを選択してください。",
             view=ChangeRoomView(
-                rows
+                changeable
             ),
             ephemeral=True,
         )
@@ -3736,10 +3438,10 @@ class WaitingRoomPanel(
         )
 
     @discord.ui.button(
-        label="待機ルーム一覧",
+        label="入室するルームを選択",
         emoji="🚪",
         style=discord.ButtonStyle.primary,
-        custom_id="ura:waiting:list",
+        custom_id="ura_waiting_list",
     )
     async def waiting_list(
         self,
@@ -3747,7 +3449,25 @@ class WaitingRoomPanel(
         button: discord.ui.Button,
     ):
 
-        if interaction.guild is None:
+        if (
+            interaction.guild is None
+            or not isinstance(
+                interaction.user,
+                discord.Member,
+            )
+        ):
+            return
+
+        visitor_gender = get_gender(
+            interaction.user
+        )
+
+        if visitor_gender is None:
+
+            await interaction.response.send_message(
+                "男性または女性ロールが必要です。",
+                ephemeral=True,
+            )
             return
 
         rows = get_open_rooms()
@@ -3756,49 +3476,50 @@ class WaitingRoomPanel(
 
         for row in rows:
 
-            channel = (
-                interaction.guild.get_channel(
-                    int(
-                        row["channel_id"]
-                    )
+            channel = interaction.guild.get_channel(
+                int(
+                    row["channel_id"]
                 )
             )
 
-            if isinstance(
+            if not isinstance(
                 channel,
-                discord.TextChannel,
+                discord.VoiceChannel,
             ):
-                valid_rows.append(
-                    row
-                )
-            else:
+
                 close_room_record(
                     int(
                         row["id"]
                     )
                 )
 
+                continue
+
+            # 異性待機だけ表示
+            if str(
+                row["owner_gender"]
+            ) == visitor_gender:
+                continue
+
+            valid_rows.append(
+                row
+            )
+
         if not valid_rows:
 
             await interaction.response.send_message(
-                (
-                    "現在入室できる"
-                    "OPENルームはありません。"
-                ),
+                "現在入室できるOPENルームはありません。",
                 ephemeral=True,
             )
-
             return
 
         await interaction.response.send_message(
             (
-                "入室したいルームを"
-                "選択してください。\n\n"
-                "🔵 男性待機\n"
-                "🔴 女性待機\n\n"
-                f"⚠️ 申請後 "
-                f"{TEMP_ACCESS_SECONDS}秒間のみ"
-                "入室できます。"
+                "入室したいルームを選択してください。\n\n"
+                "🔵 男性待機ルーム\n"
+                "🔴 女性待機ルーム\n\n"
+                f"⚠️ 選択後 **{TEMP_ACCESS_SECONDS}秒以内**に"
+                "VCへ入室してください。"
             ),
             view=OpenRoomListView(
                 interaction.guild,
@@ -3816,6 +3537,7 @@ intents = discord.Intents.default()
 
 intents.guilds = True
 intents.members = True
+intents.voice_states = True
 
 
 class UraSystemBot(
@@ -3835,7 +3557,7 @@ class UraSystemBot(
 
         init_db()
 
-        # 再起動後もボタンを使えるようにする
+        # Persistent View
         self.add_view(
             RecruitMainPanel()
         )
@@ -3860,24 +3582,17 @@ class UraSystemBot(
             id=GUILD_ID
         )
 
-        self.tree.copy_global_to(
+        synced = await self.tree.sync(
             guild=guild_obj
-        )
-
-        commands_synced = (
-            await self.tree.sync(
-                guild=guild_obj
-            )
         )
 
         log.info(
             "Synced %s commands",
-            len(
-                commands_synced
-            ),
+            len(synced),
         )
 
         if not cleanup_temp_access.is_running():
+
             cleanup_temp_access.start()
 
     async def on_ready(
@@ -3887,11 +3602,9 @@ class UraSystemBot(
         log.info(
             "Logged in as %s (%s)",
             self.user,
-            (
-                self.user.id
-                if self.user
-                else "?"
-            ),
+            self.user.id
+            if self.user
+            else "?",
         )
 
     async def on_guild_channel_delete(
@@ -3911,79 +3624,114 @@ class UraSystemBot(
                 )
             )
 
+    async def on_voice_state_update(
+        self,
+        member: discord.Member,
+        before: discord.VoiceState,
+        after: discord.VoiceState,
+    ):
+
+        # 管理ログ用
+        # Bot自身は無視
+        if member.bot:
+            return
+
+        # VC入室
+        if (
+            after.channel
+            and before.channel
+            != after.channel
+        ):
+
+            row = get_room_by_channel(
+                after.channel.id
+            )
+
+            if row:
+
+                await send_admin_log(
+                    member.guild,
+                    (
+                        "🎙️ 裏VC入室\n"
+                        f"ユーザー: {member} ({member.id})\n"
+                        f"VC: {after.channel.name}"
+                    ),
+                )
+
+        # VC退出
+        if (
+            before.channel
+            and before.channel
+            != after.channel
+        ):
+
+            row = get_room_by_channel(
+                before.channel.id
+            )
+
+            if row:
+
+                await send_admin_log(
+                    member.guild,
+                    (
+                        "🚪 裏VC退出\n"
+                        f"ユーザー: {member} ({member.id})\n"
+                        f"VC: {before.channel.name}"
+                    ),
+                )
+
 
 bot = UraSystemBot()
 
 
 # ============================================================
-# 一時アクセス自動解除
+# OPEN 一時入室権限解除
 # ============================================================
 
 @tasks.loop(
-    seconds=15
+    seconds=10
 )
 async def cleanup_temp_access():
 
-    if bot.user is None:
-        return
-
-    rows = (
-        get_expired_temp_access()
+    guild = bot.get_guild(
+        GUILD_ID
     )
 
-    for row in rows:
+    if guild is None:
+        return
 
-        guild = bot.get_guild(
-            GUILD_ID
-        )
+    rows = get_expired_temp_access()
 
-        if guild is None:
-            continue
+    for access in rows:
 
         channel = guild.get_channel(
             int(
-                row["channel_id"]
+                access["channel_id"]
             )
         )
 
         member = guild.get_member(
             int(
-                row["user_id"]
+                access["user_id"]
             )
         )
-
-        room = get_room(
-            int(
-                row["room_id"]
-            )
-        )
-
-        # 永久許可リスト入りなら消さない
-        permanent = []
-
-        if room:
-            permanent = (
-                parse_allowed_users(
-                    room
-                )
-            )
 
         if (
             isinstance(
                 channel,
-                discord.TextChannel,
+                discord.VoiceChannel,
             )
             and member
-            and member.id
-            not in permanent
         ):
 
             try:
 
+                # 個人上書きを消す
+                # → 異性ロールの connect=False に戻る
                 await channel.set_permissions(
                     member,
                     overwrite=None,
-                    reason="一時入室時間終了",
+                    reason="OPEN入室可能時間終了",
                 )
 
             except discord.HTTPException:
@@ -3991,7 +3739,7 @@ async def cleanup_temp_access():
 
         delete_temp_access(
             int(
-                row["id"]
+                access["id"]
             )
         )
 
@@ -4003,14 +3751,12 @@ async def before_cleanup():
 
 
 # ============================================================
-# パネル設置コマンド
+# 全パネル設置
 # ============================================================
 
 @bot.tree.command(
     name="setup_panels",
-    description=(
-        "裏2ショットと裏募集パネルを設置します"
-    ),
+    description="裏募集・裏2ショットパネルを設置します",
 )
 @app_commands.guild_only()
 @app_commands.checks.has_permissions(
@@ -4030,122 +3776,120 @@ async def setup_panels(
 
     guild = interaction.guild
 
-    # --------------------------------------------------------
-    # 裏募集パネル
-    # --------------------------------------------------------
+    # ========================================================
+    # 裏募集
+    # ========================================================
 
-    recruit_channel = (
-        text_channel(
-            guild,
-            RECRUIT_PANEL_CHANNEL_ID,
-        )
+    recruit_channel = get_text_channel(
+        guild,
+        RECRUIT_PANEL_CHANNEL_ID,
     )
 
     if recruit_channel:
 
-        embed = discord.Embed(
+        recruit_embed = discord.Embed(
             title="🌙 裏募集パネル",
             description=(
-                "下のボタンから裏募集を"
-                "作成できます。\n\n"
+                "下のボタンから募集できます。\n\n"
                 "📝 **募集作成**\n"
-                "女性向け・男性向けを選択し、"
+                "女性向け・男性向けを選択後、"
                 "匿名または記名で募集できます。\n\n"
                 "✏️ **募集編集**\n"
-                "現在出している募集を編集します。\n\n"
+                "自分の募集内容を変更できます。\n\n"
                 "🗑️ **募集削除**\n"
-                "現在の募集を終了します。\n\n"
-                "投稿された募集には"
-                "**立候補ボタン**が表示されます。"
+                "自分の募集を終了できます。"
             ),
             color=discord.Color.from_rgb(
-                210,
+                220,
                 100,
                 200,
             ),
         )
 
         await recruit_channel.send(
-            embed=embed,
+            embed=recruit_embed,
             view=RecruitMainPanel(),
         )
 
-    # --------------------------------------------------------
-    # 裏2ショットパネル
-    # --------------------------------------------------------
+    # ========================================================
+    # 裏2ショット
+    # ========================================================
 
-    two_channel = text_channel(
+    two_shot_channel = get_text_channel(
         guild,
         TWO_SHOT_PANEL_CHANNEL_ID,
     )
 
-    if two_channel:
+    if two_shot_channel:
 
-        embed = discord.Embed(
+        two_embed = discord.Embed(
             title="🌙 裏2ショットパネル",
             description=(
                 "● **待機者用** ●\n\n"
-                "💚 **OPENルーム**\n"
-                "あなたと異性に見える"
-                "待機ルームを作成します。\n\n"
-                "❤️ **CLOSEルーム**\n"
+                "💚 **OPENルーム（ノーマル）**\n"
+                "あなたと異性に見えるVCを作成。\n"
+                "異性側は訪問者パネルから"
+                "入室申請できます。\n\n"
+                "❤️ **CLOSEルーム（裏個室用）**\n"
                 "あなたと指定した相手だけが"
-                "見える完全個室を作成します。\n\n"
+                "見える完全プライベートVC。\n\n"
                 "💙 **複数待機**\n"
-                "指定した複数ユーザーが"
-                "利用できる部屋を作成します。\n\n"
+                "指定した複数ユーザーだけが"
+                "見えて入れるVC。\n\n"
                 "🗑️ **ルーム削除**\n"
-                "自分の部屋を削除します。\n\n"
+                "作成したVCを削除。\n\n"
                 "📋 **リスト確認**\n"
-                "許可ユーザーを確認します。\n\n"
+                "招待中のユーザーを確認。\n\n"
                 "✏️ **リスト変更**\n"
-                "許可ユーザーを変更します。"
+                "CLOSE・複数待機の"
+                "招待ユーザーを変更。"
             ),
             color=discord.Color.from_rgb(
-                150,
+                170,
                 120,
                 230,
             ),
         )
 
-        await two_channel.send(
-            embed=embed,
+        await two_shot_channel.send(
+            embed=two_embed,
             view=TwoShotMainPanel(),
         )
 
-    # --------------------------------------------------------
-    # 訪問者パネル
-    # --------------------------------------------------------
+    # ========================================================
+    # 訪問者用
+    # ========================================================
 
-    waiting_channel = text_channel(
+    waiting_channel = get_text_channel(
         guild,
         WAITING_PANEL_CHANNEL_ID,
     )
 
     if waiting_channel:
 
-        embed = discord.Embed(
-            title="🚪 訪問者用パネル",
+        waiting_embed = discord.Embed(
+            title="🚪 訪問者用",
             description=(
-                "入室したいOPENルームを"
-                "選択してください。\n\n"
-                f"⚠️ 選択したルームへの"
-                f"入室可能時間は申請後"
-                f" **{TEMP_ACCESS_SECONDS}秒間**です。\n\n"
-                "制限時間を超えた場合は"
+                "OPENルームへ入りたい方はこちら。\n\n"
+                "🚪 **入室するルームを選択**\n"
+                "ボタンを押すと現在の"
+                "異性待機ルームが表示されます。\n\n"
+                f"⚠️ 選択後 **{TEMP_ACCESS_SECONDS}秒間** "
+                "VCへ接続できます。\n"
+                "時間を過ぎた場合は"
                 "再度ボタンを押してください。\n\n"
                 "🔵 男性待機ルーム\n"
                 "🔴 女性待機ルーム"
             ),
             color=discord.Color.from_rgb(
                 90,
-                170,
+                160,
                 240,
             ),
         )
 
         await waiting_channel.send(
-            embed=embed,
+            embed=waiting_embed,
             view=WaitingRoomPanel(),
         )
 
@@ -4156,14 +3900,12 @@ async def setup_panels(
 
 
 # ============================================================
-# 管理者用 部屋強制削除
+# DB整理
 # ============================================================
 
 @bot.tree.command(
     name="cleanup_ura_rooms",
-    description=(
-        "存在しない裏2ショット部屋を整理します"
-    ),
+    description="存在しない裏VCのDB情報を整理します",
 )
 @app_commands.guild_only()
 @app_commands.checks.has_permissions(
@@ -4180,8 +3922,6 @@ async def cleanup_ura_rooms(
         ephemeral=True
     )
 
-    guild = interaction.guild
-
     with db_connect() as con:
 
         rows = con.execute(
@@ -4196,7 +3936,7 @@ async def cleanup_ura_rooms(
 
     for row in rows:
 
-        channel = guild.get_channel(
+        channel = interaction.guild.get_channel(
             int(
                 row["channel_id"]
             )
@@ -4204,7 +3944,7 @@ async def cleanup_ura_rooms(
 
         if not isinstance(
             channel,
-            discord.TextChannel,
+            discord.VoiceChannel,
         ):
 
             close_room_record(
@@ -4217,7 +3957,7 @@ async def cleanup_ura_rooms(
 
     await interaction.followup.send(
         (
-            f"✅ 整理完了！\n"
+            "✅ DB整理完了\n"
             f"{count}件を整理しました。"
         ),
         ephemeral=True,
@@ -4228,20 +3968,23 @@ async def cleanup_ura_rooms(
 # コマンドエラー
 # ============================================================
 
-@setup_panels.error
-async def setup_panels_error(
+@bot.tree.error
+async def on_app_command_error(
     interaction: discord.Interaction,
     error: app_commands.AppCommandError,
 ):
 
-    if isinstance(
-        error,
-        app_commands.MissingPermissions,
-    ):
+    log.exception(
+        "App command error",
+        exc_info=error,
+    )
 
-        text = (
-            "❌ 管理者専用コマンドです。"
-        )
+    text = (
+        "❌ エラーが発生しました。\n"
+        "管理者に確認してください。"
+    )
+
+    try:
 
         if interaction.response.is_done():
 
@@ -4257,12 +4000,8 @@ async def setup_panels_error(
                 ephemeral=True,
             )
 
-        return
-
-    log.exception(
-        "setup_panels error",
-        exc_info=error,
-    )
+    except discord.HTTPException:
+        pass
 
 
 # ============================================================
@@ -4274,10 +4013,7 @@ if __name__ == "__main__":
     if not TOKEN:
 
         raise RuntimeError(
-            (
-                "DISCORD_TOKEN が"
-                "設定されていません。"
-            )
+            "環境変数 DISCORD_TOKEN が設定されていません。"
         )
 
     bot.run(
